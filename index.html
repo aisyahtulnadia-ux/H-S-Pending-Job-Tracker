@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCM Pending Jobs Tracker</title>
+<style>
+:root{--fg:#1b1b1b;--muted:#545454;--bg:#ffffff;--panel:#f6f6f3;--line:#d6d6d0;--ok:#1a7f37;--warn:#b25e00;--bad:#c0262d;--c1:#2f5fb3;--c2:#7a4cc2;--grey:#8a8a8a;--track:#e6e6e0;--accent:#2f5fb3}
+@media (prefers-color-scheme:dark){:root{--fg:#ececea;--muted:#b4b4ae;--bg:#17171a;--panel:#212125;--line:#3a3a40;--ok:#4cc26a;--warn:#e9a23b;--bad:#ff6b6b;--c1:#7fa6ff;--c2:#b993ff;--grey:#8d8d93;--track:#2e2e34;--accent:#7fa6ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:16px;line-height:1.5}
+.skip{position:absolute;left:-9999px;top:0;background:var(--fg);color:var(--bg);padding:8px 12px;z-index:10}
+.skip:focus{left:8px;top:8px}
+main{max-width:1280px;margin:0 auto;padding:24px 20px 48px;display:flex;flex-direction:column;gap:28px;container-type:inline-size}
+h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:2rem;line-height:1.2;margin:0}
+h2{font-size:1.15rem;margin:0 0 10px}
+.sub{color:var(--muted);font-size:.9rem;margin:4px 0 0}
+.take{margin:14px 0 0;max-width:75ch}
+.take b{font-variant-numeric:tabular-nums}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.state{font-size:.875rem;color:var(--muted);margin:0}
+.state.bad{color:var(--bad)}
+.btn{font:inherit;font-size:.95rem;min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme:dark){.btn-primary{color:#111}}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;list-style:none;margin:0;padding:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.kpi-label{font-size:.85rem;color:var(--muted);margin:0}
+.kpi-val{display:block;font-family:Georgia,"Times New Roman",serif;font-size:2rem;font-variant-numeric:tabular-nums;margin-top:4px}
+.kpi-val.alert{color:var(--bad)}
+.bars{display:flex;flex-direction:column;gap:4px}
+.sbar{display:grid;grid-template-columns:minmax(120px,10rem) 1fr auto;align-items:center;gap:12px;width:100%;font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:8px;padding:6px 8px;cursor:pointer;text-align:left;min-height:40px}
+.sbar:hover{background:var(--bg)}
+.sbar[aria-pressed=true]{border-color:var(--fg);background:var(--bg)}
+.track{height:14px;background:var(--track);border-radius:4px;overflow:hidden}
+.fill{display:block;height:100%;border-radius:4px}
+.val{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pct{color:var(--muted);font-size:.85rem}
+.hint{font-size:.85rem;color:var(--muted);margin:8px 0 0}
+.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.f{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
+.f input,.f select{font:inherit;font-size:1rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:6px 10px}
+.check{display:flex;align-items:center;gap:8px;min-height:40px}
+.check input{width:20px;height:20px;margin:0}
+.count{font-size:.875rem;color:var(--muted);margin:0}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+caption{text-align:left;font-size:1.15rem;font-weight:600;padding-bottom:8px}
+th,td{text-align:left;vertical-align:top;padding:10px 8px;border-bottom:1px solid var(--line)}
+th{font-size:.85rem;color:var(--muted);font-weight:600;white-space:nowrap}
+.sort{font:inherit;color:inherit;background:none;border:0;padding:2px 0;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+th[aria-sort=ascending] .sort::after{content:" \25B2"}
+th[aria-sort=descending] .sort::after{content:" \25BC"}
+.ref,.date{white-space:nowrap;font-variant-numeric:tabular-nums}
+.jt{font-weight:600}
+.note{margin:4px 0 0;font-size:.85rem;color:var(--muted)}
+.badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.flag{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;font-size:.8rem;border:1px solid currentColor}
+.flag.bad{color:var(--bad)}
+.flag.warn{border-color:var(--warn)}
+.empty{color:var(--muted);text-align:center;padding:24px}
+details summary{cursor:pointer;font-weight:600;min-height:28px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:12px 0 0}
+dt{font-weight:600}dd{margin:0;color:var(--muted)}
+footer{font-size:.85rem;color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@container (max-width:760px){
+ thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ table,tbody,tr,td{display:block}
+ tr{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--panel)}
+ td{border:0;padding:3px 0}
+ td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:.85rem}
+ .sbar{grid-template-columns:minmax(100px,8rem) 1fr auto}
+ dl{grid-template-columns:1fr}
+}
+@media print{.noprint{display:none!important}body{font-size:12px}main{padding:0}}
+</style>
+</head>
+<body>
+<a class="skip" href="#jobs">Skip to job list</a>
+<main>
+<header>
+ <h1>MCM Pending Jobs Tracker</h1>
+ <p class="sub">KJ Technical Services (Estates) &middot; Marlborough College Malaysia &middot; Health, safety &amp; compliance jobs</p>
+ <p class="take" id="take"><b id="t-open">&mdash;</b> jobs are open. <b id="t-mcm">&mdash;</b> are waiting on a decision, approval or information from MCM, <b id="t-vendor">&mdash;</b> are waiting on vendors or contractors, and <b id="t-overdue">&mdash;</b> are past their target date.</p>
+ <div class="bar noprint">
+  <a class="btn btn-primary" id="edit-link" href="#" target="_blank" rel="noopener" hidden>Update or comment in Google Sheet</a>
+  <button type="button" class="btn" id="refresh">Refresh now</button>
+ </div>
+ <p class="state" id="state" role="status" aria-live="polite">Loading jobs&hellip;</p>
+</header>
+
+<section aria-labelledby="kpi-h">
+ <h2 id="kpi-h" class="sr">Summary</h2>
+ <ul class="kpis">
+  <li class="card"><p class="kpi-label">Open jobs</p><span class="kpi-val" id="k-open">&mdash;</span></li>
+  <li class="card"><p class="kpi-label">Awaiting MCM action</p><span class="kpi-val" id="k-mcm">&mdash;</span></li>
+  <li class="card"><p class="kpi-label">Awaiting vendor</p><span class="kpi-val" id="k-vendor">&mdash;</span></li>
+  <li class="card"><p class="kpi-label">Overdue</p><span class="kpi-val" id="k-overdue">&mdash;</span></li>
+  <li class="card"><p class="kpi-label">High priority (open)</p><span class="kpi-val" id="k-high">&mdash;</span></li>
+  <li class="card"><p class="kpi-label">Completed</p><span class="kpi-val" id="k-done">&mdash;</span></li>
+ </ul>
+</section>
+
+<section class="card" aria-labelledby="bs-h">
+ <h2 id="bs-h">Jobs by status</h2>
+ <div class="bars" id="bars" role="group" aria-labelledby="bs-h"></div>
+ <p class="hint noprint">Select a status to filter the job list. Select it again to clear.</p>
+</section>
+
+<section id="jobs" aria-label="Job list" tabindex="-1">
+ <div class="tools noprint" role="search" aria-label="Filter jobs">
+  <label class="f">Search<input type="search" id="q" placeholder="Job, area, action&hellip;" autocomplete="off"></label>
+  <label class="f">Status<select id="fs"><option value="">All statuses</option><option>Not started</option><option>In progress</option><option>Awaiting MCM</option><option>Awaiting vendor</option><option>On hold</option><option>Completed</option></select></label>
+  <label class="f">Priority<select id="fp"><option value="">All priorities</option><option>High</option><option>Medium</option><option>Low</option></select></label>
+  <label class="check"><input type="checkbox" id="fd">Show completed jobs</label>
+  <button type="button" class="btn" id="clear">Clear filters</button>
+ </div>
+ <p class="count" aria-live="polite">Showing <span id="shown">&mdash;</span> of <span id="total">&mdash;</span> jobs</p>
+ <div style="overflow-x:auto">
+ <table>
+  <caption>Job list</caption>
+  <thead><tr>
+   <th scope="col"><button type="button" class="sort" data-sort="ref">Ref</button></th>
+   <th scope="col"><button type="button" class="sort" data-sort="title">Job</button></th>
+   <th scope="col"><button type="button" class="sort" data-sort="area">Area</button></th>
+   <th scope="col"><button type="button" class="sort" data-sort="status">Status</button></th>
+   <th scope="col"><button type="button" class="sort" data-sort="priority">Priority</button></th>
+   <th scope="col">Next action / remarks</th>
+   <th scope="col"><button type="button" class="sort" data-sort="target_date">Target date</button></th>
+   <th scope="col"><button type="button" class="sort" data-sort="updated">Last updated</button></th>
+  </tr></thead>
+  <tbody id="tb"></tbody>
+ </table>
+ </div>
+</section>
+
+<details class="card">
+ <summary>How to read this tracker</summary>
+ <dl>
+  <dt>Open</dt><dd>Any job not yet marked Completed.</dd>
+  <dt>Awaiting MCM</dt><dd>The next step needs a decision, approval, information or access from the College.</dd>
+  <dt>Awaiting vendor</dt><dd>Waiting on a contractor, consultant or supplier, such as a quotation, report or site visit.</dd>
+  <dt>Overdue</dt><dd>An open job whose target date has passed.</dd>
+  <dt>Due soon</dt><dd>An open job with a target date in the next 14 days.</dd>
+  <dt>Priority</dt><dd>High: safety-critical or a statutory deadline. Medium: needed this term. Low: improvement.</dd>
+ </dl>
+</details>
+<footer>Maintained by KJTS. For questions on any job, contact Nadiatul Aisyah, Site Safety Supervisor.</footer>
+</main>
+
+<script>
+/* ===== SETTINGS: https://docs.google.com/spreadsheets/d/e/2PACX-1vQnxdulTzClGbpYin0lcsMLcF5TvqpiYkIQMeOZ-ejVwpjq_m8GZA_mMwPfIORPIV4EgPSwF3EmwttU/pub?gid=1085842819&single=true&output=csv ===== */
+const CONFIG = {
+  CSV_URL: '',        // Google Sheet > File > Share > Publish to web > Jobs > CSV  (https://docs.google.com/spreadsheets/d/e/2PACX-1vQnxdulTzClGbpYin0lcsMLcF5TvqpiYkIQMeOZ-ejVwpjq_m8GZA_mMwPfIORPIV4EgPSwF3EmwttU/pub?gid=1085842819&single=true&output=csv)
+  EDIT_URL: '',     https://docs.google.com/spreadsheets/d/1NUo_n66jWPom2HbdTHCnM9u8Sw15d23yQWtoqOlaXko/edit?usp=sharin  // Google Sheet > Share > Copy link  (for the "Update or comment" button) 
+  REFRESH_MINUTES: 5  // how often the page re-reads the sheet
+};
+/* ============================================================ */
+
+const SNAPSHOT = [{"ref": "JOB-001", "title": "LEV Annual Inspection and Certificate Renewal", "area": "Cotton, Morris and Medawar", "category": "Inspection & certification", "status": "In progress", "priority": "High", "target_date": "2026-12-31", "next_action": "Monitoring phase completed. Follow-up actions are proceeding as agreed with ACLC. Cotton 3 has been identified as the critical area and requires a system redesign, followed by Medawar and then Morris. Certificate renewal is due by end of December 2026.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-002", "title": "Certificate of Fitness (CF) Renewal – Scissor Lift and Other Machinery", "area": "Campus-wide", "category": "Statutory compliance", "status": "Awaiting MCM", "priority": "High", "target_date": null, "next_action": "MCM to register a DOSH MyKKP account and complete the PEMTK workplace notification (MyKKP user manual provided). The CF renewal application will be submitted upon completion.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-005", "title": "Specialist Rigging Assessment – Theatre Truss, W Hall Rigs and Senior Sports Hall Speaker Rigging", "area": "Theatre / W Hall / Senior Sports Hall", "category": "Inspection & certification", "status": "Awaiting vendor", "priority": "Medium", "target_date": null, "next_action": "Quotations are being obtained from specialist contractors for comparison. Access machinery rental will be arranged by KJTS.", "notes": "", "updated": "2026-10-15"}, {"ref": "JOB-006", "title": "Stage Truss System and Proscenium Arch Frame", "area": "Theatre", "category": "Engineering controls", "status": "Completed", "priority": "Medium", "target_date": null, "next_action": "", "notes": "Completed for the Addams performance. Splendid Shift's temporary truss method statement and HIRARC were approved with conditions.", "updated": "2026-11-30"}, {"ref": "JOB-007", "title": "Hall Capacity Review – Fire Risk Assessment (FRA) Revision and Evacuation Simulation", "area": "Theatre and all College halls", "category": "Fire & emergency", "status": "In progress", "priority": "Medium", "target_date": "2026-12-31", "next_action": "FESDES is reviewing the revised maximum occupancy for all halls and will confirm feasibility together with a revised quotation.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-008", "title": "Gas Emergency Response Procedure (GERP)", "area": "Campus-wide", "category": "Procedures & documents", "status": "In progress", "priority": "Medium", "target_date": null, "next_action": "The procedure is currently at draft stage.", "notes": "", "updated": "2026-11-30"}, {"ref": "JOB-009", "title": "LPG Gas Detectors, Solenoid Valves and Gas Piping", "area": "Main Kitchen", "category": "Engineering controls", "status": "Completed", "priority": "High", "target_date": null, "next_action": "", "notes": "Works completed. Schematic diagram received from ASG Global on 4 December 2026.", "updated": "2026-12-04"}, {"ref": "JOB-010", "title": "Student Bench Gas Detector Fault – Medawar 9", "area": "Science labs", "category": "Engineering controls", "status": "Completed", "priority": "High", "target_date": null, "next_action": "", "notes": "Completed.", "updated": "2026-11-30"}, {"ref": "JOB-011", "title": "Eyewash Stations – Lab-Type Tap Installation", "area": "Science labs", "category": "Engineering controls", "status": "Completed", "priority": "Medium", "target_date": null, "next_action": "", "notes": "Lab-type taps installed. Sourcing of eyewash tubing and laboratory-specification fittings is in progress.", "updated": "2026-12-04"}, {"ref": "JOB-012", "title": "Chemical Health Risk Assessment (CHRA) – MCM", "area": "Campus-wide", "category": "Statutory compliance", "status": "Awaiting MCM", "priority": "Medium", "target_date": "2026-12-10", "next_action": "Post-CHRA action meeting is scheduled for 10 December 2026.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-013", "title": "Chemical Health Risk Assessment (CHRA) – KJTS Cleaning and Maintenance Chemicals", "area": "Estates", "category": "Statutory compliance", "status": "In progress", "priority": "Medium", "target_date": "2026-12-23", "next_action": "Assessment is scheduled for 23 December 2026, with participation from the KJTS HQ QHSE team.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-014", "title": "Termite Treatment – Greenhall Stage Timber", "area": "Greenhall", "category": "Minor works & improvements", "status": "In progress", "priority": "High", "target_date": "2026-12-25", "next_action": "The stage is currently under monitoring. Termite treatment and putty sealing will be carried out during the Christmas break. Owing to the interlocking boards, the long-term condition of the stage cannot be guaranteed.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-015", "title": "Gym Door Replacement", "area": "Senior Sports Hall", "category": "Minor works & improvements", "status": "Awaiting MCM", "priority": "Medium", "target_date": null, "next_action": "Two quotation options have been submitted to MCM. Awaiting MCM's decision.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-016", "title": "Safety Netting – High Open Void Area", "area": "Campus-wide", "category": "Engineering controls", "status": "In progress", "priority": "High", "target_date": "2026-12-31", "next_action": "Sourcing of suitable vendors is in progress.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-017", "title": "Window Restrictors (BSO Compliance) – Product Trial", "area": "Campus-wide", "category": "Minor works & improvements", "status": "Awaiting MCM", "priority": "Medium", "target_date": null, "next_action": "MCM Procurement to purchase Remsafe and Jackloc Pro-5 samples for the trial.", "notes": "", "updated": "2026-11-06"}, {"ref": "JOB-018", "title": "Fibreglass Anti-Slip Stair Nosing and Overhead Edge Protection", "area": "LRC / Pre Prep stairs", "category": "Minor works & improvements", "status": "Awaiting MCM", "priority": "Medium", "target_date": "2026-12-31", "next_action": "The first batch of anti-slip nosing was received on 3 December 2026. Installation is scheduled for the Christmas break.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-019", "title": "Cat Ladder Installations – Safety Review", "area": "Campus-wide", "category": "Inspection & certification", "status": "Awaiting MCM", "priority": "Low", "target_date": null, "next_action": "MCM to issue a formal letter to BOMBA requesting its written position. BOMBA has verbally advised that the ladders are not required for emergency access.", "notes": "", "updated": "2026-10-15"}, {"ref": "JOB-020", "title": "Disposal of Expired Climbing Equipment", "area": "Campus-wide", "category": "Environmental", "status": "Completed", "priority": "Low", "target_date": null, "next_action": "", "notes": "Completed.", "updated": "2026-11-30"}, {"ref": "JOB-021", "title": "Classroom Air Purifiers", "area": "Pre Prep, Upcot, Hermitage and Priory", "category": "Minor works & improvements", "status": "Completed", "priority": "Medium", "target_date": null, "next_action": "", "notes": "Completed. Monthly pre-filter washing to be included in the PPM schedule.", "updated": "2026-12-01"}, {"ref": "JOB-022", "title": "Recycling Station – Three-Month Trial", "area": "Estates (near RoRo bin)", "category": "Environmental", "status": "Not started", "priority": "Low", "target_date": null, "next_action": "MCM to review the bin quotation and confirm the selected bins.", "notes": "", "updated": "2026-11-30"}, {"ref": "JOB-023", "title": "Lake Water Quality Testing", "area": "Lake", "category": "Environmental", "status": "In progress", "priority": "Medium", "target_date": null, "next_action": "Sampling continues in accordance with the agreed schedule.", "notes": "", "updated": "2026-11-25"}, {"ref": "JOB-025", "title": "Annual HSE Report (July 2025 – June 2026)", "area": "Campus-wide", "category": "Procedures & documents", "status": "Completed", "priority": "Medium", "target_date": null, "next_action": "", "notes": "Report completed, including totals of warning letters and safety complaints.", "updated": "2026-11-30"}, {"ref": "JOB-026", "title": "Theatre Slingset Replacement", "area": "Theatre", "category": "Minor works & improvements", "status": "Awaiting vendor", "priority": "Medium", "target_date": "2026-12-18", "next_action": "Works are scheduled for 17–18 December 2026. KJTS (Khadijah) to arrange the required access machinery.", "notes": "", "updated": "2026-12-03"}, {"ref": "JOB-027", "title": "Integrated Flow Chart for Vendors and Contractors", "area": "Campus-wide", "category": "Procedures & documents", "status": "In progress", "priority": "Medium", "target_date": "2026-12-17", "next_action": "The final procedure document is being prepared for a trial roll-out during the Christmas break.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-028", "title": "Contractor Induction Card – Proposal for MCM", "area": "Campus-wide", "category": "Procedures & documents", "status": "In progress", "priority": "Medium", "target_date": "2026-12-17", "next_action": "Design and content have been escalated to MCM Marketing for resizing and alignment with MCM brand standards, with finalisation expected by 9 December 2026. A trial roll-out is planned for the Christmas break.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-029", "title": "Balcony Works – Prep School, Prep Sports Hall and Senior Sports Hall", "area": "Prep School / PSH / SSH", "category": "Minor works & improvements", "status": "Not started", "priority": "Medium", "target_date": "2026-12-31", "next_action": "The first quotation for the planned works (glass, metal extension and metal replacement) has been submitted to MCM. Sourcing of a second quotation is in progress.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-030", "title": "LPG Licence Renewal – Cotton, Main Kitchen and Medawar", "area": "Cotton / Main Kitchen / Medawar", "category": "Inspection & certification", "status": "In progress", "priority": "Medium", "target_date": "2026-12-31", "next_action": "The contractor has been engaged. Inspection is scheduled for the week of 7 December 2026, followed by the licence renewal application.", "notes": "", "updated": "2026-12-04"}, {"ref": "JOB-031", "title": "Annual Lake Underwater Search – BOMBA", "area": "Lake", "category": "Fire & emergency", "status": "Not started", "priority": "Medium", "target_date": "2026-12-31", "next_action": "To consult BOMBA regarding the annual underwater search of the lake.", "notes": "", "updated": "2026-12-04"}];
+const SNAPSHOT_DATE = '2026-12-04';
+const STATUSES = ['Not started','In progress','Awaiting MCM','Awaiting vendor','On hold','Completed'];
+const COLORS = {'In progress':'var(--c1)','Awaiting vendor':'var(--c2)','Awaiting MCM':'var(--warn)','Completed':'var(--ok)'};
+const PR = {High:0,Medium:1,Low:2};
+const state = {q:'',status:'',priority:'',showDone:false,sort:'priority',dir:1};
+let jobs = [];
+const $ = id => document.getElementById(id);
+
+function pad(n){return String(n).padStart(2,'0');}
+function iso(y,m,d){y=+y;m=+m;d=+d;if(!y||!m||!d||m>12||d>31)return '';return y+'-'+pad(m)+'-'+pad(d);}
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function toISO(s){
+  s=String(s||'').trim(); if(!s) return '';
+  let m;
+  if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return iso(m[1],m[2],m[3]);
+  if((m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/))) return iso(m[3],m[2],m[1]); // day/month/year (Malaysia)
+  if((m=s.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3})[A-Za-z]*[\s\-,]+(\d{4})$/))){const mo=MON[m[2].toLowerCase()]; if(mo) return iso(m[3],mo,m[1]);}
+  return '';
+}
+function today(){const d=new Date();return iso(d.getFullYear(),d.getMonth()+1,d.getDate());}
+function fmt(s){if(!s)return '';const [y,m,d]=s.split('-');return (+d)+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m-1]+' '+y;}
+function daysTo(s){if(!s)return null;return Math.round((new Date(s+'T00:00:00')-new Date(today()+'T00:00:00'))/86400000);}
+
+function parseCSV(text){
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){f+='"';i++;} else q=false; } else f+=c; }
+    else if(c==='"') q=true;
+    else if(c===','){row.push(f);f='';}
+    else if(c==='\n'){row.push(f);rows.push(row);row=[];f='';}
+    else if(c!=='\r') f+=c;
+  }
+  if(f!==''||row.length){row.push(f);rows.push(row);}
+  return rows;
+}
+const ALIASES={ref:['ref','ref_no','no'],title:['job','title','job_title','description'],area:['area','location','area_location'],category:['category'],status:['status'],priority:['priority'],target_date:['target_date','target','due_date'],next_action:['next_action','action','next_step'],notes:['remarks','notes','note'],updated:['last_updated','updated','date_updated']};
+const norm=s=>String(s||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+function normStatus(s){s=String(s||'').trim();const hit=STATUSES.find(x=>x.toLowerCase()===s.toLowerCase());return hit||s;}
+function normPriority(s){s=String(s||'').trim();const hit=Object.keys(PR).find(x=>x.toLowerCase()===s.toLowerCase());return hit||s;}
+function fromCSV(text){
+  const rows=parseCSV(text); const hi=rows.findIndex(r=>r.some(c=>['ref','job','title'].includes(norm(c))));
+  if(hi<0) throw new Error('No header row found');
+  const head=rows[hi].map(norm); const idx={};
+  for(const k in ALIASES){idx[k]=head.findIndex(h=>ALIASES[k].includes(h));}
+  const get=(r,k)=>idx[k]>=0?String(r[idx[k]]||'').trim():'';
+  return rows.slice(hi+1).map(r=>({ref:get(r,'ref'),title:get(r,'title'),area:get(r,'area'),category:get(r,'category'),status:normStatus(get(r,'status')),priority:normPriority(get(r,'priority')),target_date:toISO(get(r,'target_date')),next_action:get(r,'next_action'),notes:get(r,'notes'),updated:toISO(get(r,'updated'))})).filter(j=>j.ref||j.title);
+}
+
+function filtered(){
+  const q=state.q.trim().toLowerCase();
+  const out=jobs.filter(j=>(state.showDone||state.status==='Completed'||j.status!=='Completed')&&(!state.status||j.status===state.status)&&(!state.priority||j.priority===state.priority)&&(!q||[j.ref,j.title,j.area,j.category,j.status,j.next_action,j.notes].join(' ').toLowerCase().includes(q)));
+  const key=(j,k)=>{if(k==='priority')return PR[j.priority]??9;if(k==='status'){const i=STATUSES.indexOf(j.status);return i<0?99:i;}return j[k]||'';};
+  const cmp=(a,b,k,dir)=>{const x=key(a,k),y=key(b,k);if(typeof x==='number')return (x-y)*dir;if(x===''||y==='')return x===y?0:(x===''?1:-1);return String(x).localeCompare(String(y),undefined,{numeric:true})*dir;};
+  return out.sort((a,b)=>cmp(a,b,state.sort,state.dir)||cmp(a,b,'target_date',1)||cmp(a,b,'ref',1));
+}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+
+function renderSummary(){
+  const t=today(); const open=jobs.filter(j=>j.status!=='Completed');
+  const v={open:open.length,mcm:open.filter(j=>j.status==='Awaiting MCM').length,vendor:open.filter(j=>j.status==='Awaiting vendor').length,overdue:open.filter(j=>j.target_date&&j.target_date<t).length,high:open.filter(j=>j.priority==='High').length,done:jobs.length-open.length};
+  [['k-open','open'],['k-mcm','mcm'],['k-vendor','vendor'],['k-overdue','overdue'],['k-high','high'],['k-done','done'],['t-open','open'],['t-mcm','mcm'],['t-vendor','vendor'],['t-overdue','overdue']].forEach(([id,k])=>{const e=$(id);e.textContent=v[k];});
+  $('k-overdue').classList.toggle('alert',v.overdue>0);
+  $('total').textContent=jobs.length;
+}
+function renderBars(){
+  const box=$('bars'); const n=jobs.length||1;
+  const data=STATUSES.map(s=>({s,c:jobs.filter(j=>j.status===s).length}));
+  const max=Math.max(1,...data.map(d=>d.c));
+  box.replaceChildren(...data.map(d=>{
+    const b=el('button','sbar');b.type='button';b.setAttribute('aria-pressed',String(state.status===d.s));
+    const tr=el('span','track');tr.setAttribute('aria-hidden','true');const fi=el('span','fill');fi.style.width=(d.c/max*100)+'%';fi.style.background=COLORS[d.s]||'var(--grey)';if(!d.c)fi.style.width='0';tr.append(fi);
+    const v=el('span','val',d.c+(d.c===1?' job':' jobs'));v.append(el('span','pct',' · '+Math.round(d.c/n*100)+'%'));
+    b.append(el('span',null,d.s),tr,v);
+    b.addEventListener('click',()=>{setStatus(state.status===d.s?'':d.s);});
+    return b;}));
+}
+function renderTable(){
+  const tb=$('tb'); const rows=filtered(); $('shown').textContent=rows.length;
+  const msg=t=>{const tr=el('tr');const td=el('td','empty',t);td.colSpan=8;tr.append(td);return tr;};
+  if(!jobs.length){tb.replaceChildren(msg('No jobs have been added yet.'));return;}
+  if(!rows.length){tb.replaceChildren(msg('No jobs match these filters.'));return;}
+  tb.replaceChildren(...rows.map(j=>{
+    const tr=el('tr');const td=(label,cls)=>{const c=el('td',cls);c.dataset.label=label;tr.append(c);return c;};
+    td('Ref','ref').textContent=j.ref;
+    const t=td('Job');t.append(el('span','jt',j.title));if(j.category)t.append(el('p','note',j.category));
+    td('Area').textContent=j.area;
+    const s=td('Status');const b=el('span','badge');const dot=el('span','dot');dot.setAttribute('aria-hidden','true');dot.style.background=COLORS[j.status]||'var(--grey)';b.append(dot,el('span',null,j.status));s.append(b);
+    td('Priority').textContent=j.priority;
+    const a=td('Next action / remarks');if(j.next_action)a.append(el('span',null,j.next_action));if(j.notes)a.append(el('p','note',j.notes));
+    const d=td('Target date','date');d.append(document.createTextNode(j.target_date?fmt(j.target_date):'Not set'));
+    if(j.status!=='Completed'&&j.target_date){const n=daysTo(j.target_date);let f=null;if(n<0)f=el('span','flag bad','Overdue');else if(n<=14)f=el('span','flag warn','Due soon');if(f)d.append(el('br'),f);}
+    td('Last updated','date').textContent=j.updated?fmt(j.updated):'';
+    return tr;}));
+}
+function renderAll(){renderSummary();renderBars();renderTable();}
+function setStatus(v){state.status=v;$('fs').value=v;renderBars();renderTable();}
+function sortAria(){document.querySelectorAll('th').forEach(th=>{const b=th.querySelector('.sort');if(b)th.setAttribute('aria-sort',b.dataset.sort===state.sort?(state.dir>0?'ascending':'descending'):'none');});}
+
+async function load(){
+  const st=$('state');
+  if(!CONFIG.CSV_URL){jobs=SNAPSHOT;renderAll();st.textContent='Showing the job list as at '+fmt(SNAPSHOT_DATE)+'.';return;}
+  try{
+    const url=CONFIG.CSV_URL+(CONFIG.CSV_URL.includes('?')?'&':'?')+'t='+Date.now();
+    const res=await fetch(url,{cache:'no-store'}); if(!res.ok) throw new Error('HTTP '+res.status);
+    const list=fromCSV(await res.text()); if(!list.length) throw new Error('empty');
+    jobs=list;renderAll();st.classList.remove('bad');
+    const n=new Date();st.textContent='Live from the job list. Last checked at '+pad(n.getHours())+':'+pad(n.getMinutes())+'.';
+  }catch(e){
+    if(!jobs.length) jobs=SNAPSHOT;
+    renderAll();st.classList.add('bad');
+    st.textContent='Couldn’t reach the live job list just now, so this may be out of date. Try "Refresh now" in a moment.';
+  }
+}
+
+if(CONFIG.EDIT_URL&&/^https:\/\//.test(CONFIG.EDIT_URL)){const a=$('edit-link');a.href=CONFIG.EDIT_URL;a.hidden=false;}
+$('q').addEventListener('input',e=>{state.q=e.target.value;renderTable();});
+$('fs').addEventListener('change',e=>{setStatus(e.target.value);});
+$('fp').addEventListener('change',e=>{state.priority=e.target.value;renderTable();});
+$('fd').addEventListener('change',e=>{state.showDone=e.target.checked;renderTable();});
+$('clear').addEventListener('click',()=>{state.q='';state.priority='';state.showDone=false;$('q').value='';$('fp').value='';$('fd').checked=false;setStatus('');});
+document.querySelectorAll('.sort').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.sort;if(state.sort===k)state.dir=-state.dir;else{state.sort=k;state.dir=1;}sortAria();renderTable();}));
+$('refresh').addEventListener('click',load);
+sortAria();load();
+if(CONFIG.CSV_URL&&CONFIG.REFRESH_MINUTES>0) setInterval(load,CONFIG.REFRESH_MINUTES*60000);
+</script>
+</body>
+</html>
